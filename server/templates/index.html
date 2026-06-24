@@ -1,0 +1,1135 @@
+<!DOCTYPE html>
+
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>BTC 5-Min RL Prediction Market</title>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.min.js"></script>
+
+    <style>
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+
+
+        body {
+
+            font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, sans-serif;
+
+            background: #0a0a0f;
+
+            color: #e0e0e0;
+
+            min-height: 100vh;
+
+        }
+
+
+
+        .container {
+
+            max-width: 900px;
+
+            margin: 0 auto;
+
+            padding: 20px;
+
+        }
+
+
+
+        /* ── Header ─── */
+
+        .header {
+
+            text-align: center;
+
+            padding: 30px 0;
+
+            border-bottom: 1px solid #1a1a2e;
+
+        }
+
+
+
+        .header h1 {
+
+            font-size: 2rem;
+
+            background: linear-gradient(135deg, #f7931a, #ffab40);
+
+            -webkit-background-clip: text;
+
+            -webkit-text-fill-color: transparent;
+
+        }
+
+
+
+        .header .subtitle {
+
+            color: #666;
+
+            margin-top: 8px;
+
+            font-size: 0.9rem;
+
+        }
+
+
+
+        .badge {
+
+            display: inline-block;
+
+            background: #1a1a2e;
+
+            border: 1px solid #f7931a;
+
+            color: #f7931a;
+
+            padding: 4px 12px;
+
+            border-radius: 20px;
+
+            font-size: 0.75rem;
+
+            margin-top: 10px;
+
+        }
+
+
+
+        /* ── Stats Bar ─── */
+
+        .stats-bar {
+
+            display: grid;
+
+            grid-template-columns: repeat(4, 1fr);
+
+            gap: 12px;
+
+            margin: 20px 0;
+
+        }
+
+
+
+        .stat-card {
+
+            background: #12121a;
+
+            border: 1px solid #1a1a2e;
+
+            border-radius: 12px;
+
+            padding: 16px;
+
+            text-align: center;
+
+        }
+
+
+
+        .stat-card .label {
+
+            font-size: 0.75rem;
+
+            color: #666;
+
+            text-transform: uppercase;
+
+            letter-spacing: 1px;
+
+        }
+
+
+
+        .stat-card .value {
+
+            font-size: 1.5rem;
+
+            font-weight: 700;
+
+            margin-top: 4px;
+
+        }
+
+
+
+        .stat-card .value.green { color: #00c853; }
+
+        .stat-card .value.orange { color: #f7931a; }
+
+
+
+        /* ── Market Card ─── */
+
+        .market-card {
+
+            background: #12121a;
+
+            border: 1px solid #1a1a2e;
+
+            border-radius: 16px;
+
+            padding: 24px;
+
+            margin: 20px 0;
+
+        }
+
+
+
+        .market-header {
+
+            display: flex;
+
+            justify-content: space-between;
+
+            align-items: center;
+
+            margin-bottom: 20px;
+
+        }
+
+
+
+        .market-header h2 { font-size: 1.2rem; }
+
+
+
+        .timer {
+
+            font-size: 1.5rem;
+
+            font-weight: 700;
+
+            font-variant-numeric: tabular-nums;
+
+            color: #f7931a;
+
+        }
+
+
+
+        .timer.urgent { color: #ff4444; animation: pulse 1s infinite; }
+
+
+
+        @keyframes pulse {
+
+            0%, 100% { opacity: 1; }
+
+            50% { opacity: 0.5; }
+
+        }
+
+
+
+        .price-display {
+
+            text-align: center;
+
+            padding: 20px;
+
+            background: #0a0a0f;
+
+            border-radius: 12px;
+
+            margin-bottom: 20px;
+
+        }
+
+
+
+        .price-display .price {
+
+            font-size: 2.5rem;
+
+            font-weight: 800;
+
+            font-variant-numeric: tabular-nums;
+
+        }
+
+
+
+        .price-display .label {
+
+            color: #666;
+
+            font-size: 0.8rem;
+
+        }
+
+
+
+        /* ── AI Prediction ─── */
+
+        .ai-prediction {
+
+            display: flex;
+
+            align-items: center;
+
+            justify-content: center;
+
+            gap: 16px;
+
+            padding: 16px;
+
+            background: linear-gradient(135deg, #1a1a2e, #12121a);
+
+            border-radius: 12px;
+
+            margin-bottom: 20px;
+
+        }
+
+
+
+        .ai-prediction .ai-label {
+
+            font-size: 0.8rem;
+
+            color: #888;
+
+        }
+
+
+
+        .ai-prediction .direction {
+
+            font-size: 1.5rem;
+
+            font-weight: 800;
+
+        }
+
+
+
+        .ai-prediction .direction.up { color: #00c853; }
+
+        .ai-prediction .direction.down { color: #ff4444; }
+
+
+
+        .confidence-bar {
+
+            width: 100%;
+
+            height: 8px;
+
+            background: #1a1a2e;
+
+            border-radius: 4px;
+
+            overflow: hidden;
+
+            margin-top: 8px;
+
+        }
+
+
+
+        .confidence-fill {
+
+            height: 100%;
+
+            border-radius: 4px;
+
+            transition: width 0.5s ease;
+
+        }
+
+
+
+        .confidence-fill.up { background: linear-gradient(90deg, #004d25, #00c853); }
+
+        .confidence-fill.down { background: linear-gradient(90deg, #660000, #ff4444); }
+
+
+
+        /* ── Probability Display ─── */
+
+        .prob-container {
+
+            display: grid;
+
+            grid-template-columns: 1fr 1fr;
+
+            gap: 12px;
+
+            margin-bottom: 20px;
+
+        }
+
+
+
+        .prob-card {
+
+            padding: 20px;
+
+            border-radius: 12px;
+
+            text-align: center;
+
+            cursor: pointer;
+
+            transition: all 0.3s ease;
+
+            border: 2px solid transparent;
+
+        }
+
+
+
+        .prob-card:hover { transform: translateY(-2px); }
+
+        .prob-card.selected { border-width: 2px; }
+
+
+
+        .prob-card.up {
+
+            background: rgba(0, 200, 83, 0.1);
+
+            border-color: rgba(0, 200, 83, 0.3);
+
+        }
+
+        .prob-card.up:hover, .prob-card.up.selected {
+
+            border-color: #00c853;
+
+            background: rgba(0, 200, 83, 0.2);
+
+        }
+
+
+
+        .prob-card.down {
+
+            background: rgba(255, 68, 68, 0.1);
+
+            border-color: rgba(255, 68, 68, 0.3);
+
+        }
+
+        .prob-card.down:hover, .prob-card.down.selected {
+
+            border-color: #ff4444;
+
+            background: rgba(255, 68, 68, 0.2);
+
+        }
+
+
+
+        .prob-card .prob-label {
+
+            font-size: 1.2rem;
+
+            font-weight: 700;
+
+        }
+
+
+
+        .prob-card .prob-value {
+
+            font-size: 2rem;
+
+            font-weight: 800;
+
+            margin: 8px 0;
+
+        }
+
+
+
+        .prob-card.up .prob-value { color: #00c853; }
+
+        .prob-card.down .prob-value { color: #ff4444; }
+
+
+
+        .prob-card .pool {
+
+            font-size: 0.8rem;
+
+            color: #666;
+
+        }
+
+
+
+        /* ── Bet Controls ─── */
+
+        .bet-controls {
+
+            display: flex;
+
+            gap: 12px;
+
+            align-items: center;
+
+        }
+
+
+
+        .bet-input {
+
+            flex: 1;
+
+            padding: 12px 16px;
+
+            background: #0a0a0f;
+
+            border: 1px solid #1a1a2e;
+
+            border-radius: 8px;
+
+            color: #e0e0e0;
+
+            font-size: 1rem;
+
+        }
+
+
+
+        .bet-input:focus {
+
+            outline: none;
+
+            border-color: #f7931a;
+
+        }
+
+
+
+        .bet-btn {
+
+            padding: 12px 24px;
+
+            border: none;
+
+            border-radius: 8px;
+
+            font-size: 1rem;
+
+            font-weight: 700;
+
+            cursor: pointer;
+
+            transition: all 0.2s ease;
+
+        }
+
+
+
+        .bet-btn:hover { transform: scale(1.05); }
+
+        .bet-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+
+
+        .bet-btn.up { background: #00c853; color: #000; }
+
+        .bet-btn.down { background: #ff4444; color: #fff; }
+
+
+
+        /* ── History ─── */
+
+        .history-section {
+
+            margin-top: 30px;
+
+        }
+
+
+
+        .history-section h3 {
+
+            margin-bottom: 16px;
+
+            color: #888;
+
+        }
+
+
+
+        .history-grid {
+
+            display: grid;
+
+            gap: 8px;
+
+        }
+
+
+
+        .history-item {
+
+            display: grid;
+
+            grid-template-columns: 60px 1fr 80px 80px 60px;
+
+            gap: 12px;
+
+            align-items: center;
+
+            padding: 12px 16px;
+
+            background: #12121a;
+
+            border-radius: 8px;
+
+            font-size: 0.85rem;
+
+        }
+
+
+
+        .result-badge {
+
+            padding: 4px 8px;
+
+            border-radius: 4px;
+
+            font-size: 0.75rem;
+
+            font-weight: 700;
+
+            text-align: center;
+
+        }
+
+
+
+        .result-badge.up { background: rgba(0,200,83,0.2); color: #00c853; }
+
+        .result-badge.down { background: rgba(255,68,68,0.2); color: #ff4444; }
+
+
+
+        .ai-badge {
+
+            font-size: 0.75rem;
+
+        }
+
+        .ai-badge.correct { color: #00c853; }
+
+        .ai-badge.wrong { color: #ff4444; }
+
+
+
+        /* ── No Market ─── */
+
+        .no-market {
+
+            text-align: center;
+
+            padding: 60px 20px;
+
+            color: #444;
+
+        }
+
+
+
+        .no-market .spinner {
+
+            width: 40px;
+
+            height: 40px;
+
+            border: 3px solid #1a1a2e;
+
+            border-top: 3px solid #f7931a;
+
+            border-radius: 50%;
+
+            animation: spin 1s linear infinite;
+
+            margin: 0 auto 16px;
+
+        }
+
+
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+
+
+        /* ── Resolved Overlay ─── */
+
+        .resolved-overlay {
+
+            text-align: center;
+
+            padding: 40px;
+
+            border-radius: 12px;
+
+            margin: 20px 0;
+
+        }
+
+
+
+        .resolved-overlay.correct {
+
+            background: rgba(0, 200, 83, 0.1);
+
+            border: 1px solid rgba(0, 200, 83, 0.3);
+
+        }
+
+
+
+        .resolved-overlay.wrong {
+
+            background: rgba(255, 68, 68, 0.1);
+
+            border: 1px solid rgba(255, 68, 68, 0.3);
+
+        }
+
+
+
+        .resolved-overlay .result-icon {
+
+            font-size: 3rem;
+
+        }
+
+
+
+        .balance-bar {
+
+            display: flex;
+
+            justify-content: space-between;
+
+            padding: 12px 16px;
+
+            background: #12121a;
+
+            border-radius: 8px;
+
+            margin-bottom: 12px;
+
+        }
+
+
+
+        .balance-bar .balance-value {
+
+            color: #f7931a;
+
+            font-weight: 700;
+
+        }
+
+
+
+        @media (max-width: 600px) {
+
+            .stats-bar { grid-template-columns: repeat(2, 1fr); }
+
+            .history-item { grid-template-columns: 1fr 1fr; }
+
+        }
+
+    </style>
+
+</head>
+
+<body>
+
+    <div class="container">
+
+        <!-- Header -->
+
+        <div class="header">
+
+            <h1>⚡ BTC 5-Min Prediction</h1>
+
+            <p class="subtitle">Reinforcement Learning AI × Prediction Market</p>
+
+            <span class="badge">🤖 Double DQN + Dueling Architecture</span>
+
+        </div>
+
+
+
+        <!-- Stats Bar -->
+
+        <div class="stats-bar">
+
+            <div class="stat-card">
+
+                <div class="label">AI Accuracy</div>
+
+                <div class="value green" id="ai-accuracy">—</div>
+
+            </div>
+
+                        <!-- Card 2: AI Correct -->
+            <div class="stat-card">
+                <div class="label">Correct Predictions</div>
+                <div class="value orange" id="ai-correct">—</div>
+            </div>
+            <!-- Card 3: AI Total -->
+            <div class="stat-card">
+                <div class="label">Total Predictions</div>
+                <div class="value orange" id="ai-total">—</div>
+            </div>
+            <!-- Card 4: Recent 10 Accuracy -->
+            <div class="stat-card">
+                <div class="label">Recent 10 Acc</div>
+                <div class="value green" id="ai-recent">—</div>
+            </div>
+        </div>
+
+        <!-- Resolved Overlay (Shows result of last market resolution) -->
+        <div class="resolved-overlay" id="resolution-overlay" style="display: none;">
+            <div class="result-icon" id="resolution-icon">🎉</div>
+            <h2 id="resolution-title">Market Resolved!</h2>
+            <p id="resolution-details">AI predicted correctly.</p>
+        </div>
+
+        <!-- Active Market Section -->
+        <div id="active-market-container">
+            <!-- Market Card -->
+            <div class="market-card" id="market-card" style="display: none;">
+                <div class="market-header">
+                    <h2>Active Market: <span id="market-id">—</span></h2>
+                    <div class="timer" id="market-timer">—</div>
+                </div>
+
+                <div class="price-display">
+                    <div class="price" id="current-price">—</div>
+                    <div class="label">Entry Price: $<span id="entry-price">—</span></div>
+                </div>
+
+                <!-- AI Prediction Details -->
+                <div class="ai-prediction">
+                    <div>
+                        <div class="ai-label">AI PREDICTION</div>
+                        <div class="direction" id="ai-direction-badge">—</div>
+                    </div>
+                    <div style="flex: 1; margin-left: 20px;">
+                        <div style="display: flex; justify-content: space-between; font-size: 0.8rem; color: #888; margin-bottom: 4px;">
+                            <span>Confidence:</span>
+                            <span id="ai-confidence">—</span>
+                        </div>
+                        <div class="confidence-bar">
+                            <div class="confidence-fill" id="ai-confidence-fill" style="width: 0%;"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Probability Pools -->
+                <div class="prob-container">
+                    <div class="prob-card up" id="prob-card-up">
+                        <div class="prob-label">UP</div>
+                        <div class="prob-value" id="prob-up">—</div>
+                        <div class="pool">Pool: $<span id="pool-up">0.00</span></div>
+                    </div>
+                    <div class="prob-card down" id="prob-card-down">
+                        <div class="prob-label">DOWN</div>
+                        <div class="prob-value" id="prob-down">—</div>
+                        <div class="pool">Pool: $<span id="pool-down">0.00</span></div>
+                    </div>
+                </div>
+
+                <!-- Balance Bar -->
+                <div class="balance-bar">
+                    <span>Your Balance</span>
+                    <span class="balance-value" id="user-balance">—</span>
+                </div>
+
+                <!-- Betting Controls -->
+                <div class="bet-controls">
+                    <input type="number" class="bet-input" id="bet-amount" value="10" min="1" step="1">
+                    <button class="bet-btn up" id="bet-btn-up">Bet UP</button>
+                    <button class="bet-btn down" id="bet-btn-down">Bet DOWN</button>
+                </div>
+            </div>
+
+            <!-- No Active Market Spinner -->
+            <div class="no-market" id="no-market-card">
+                <div class="spinner"></div>
+                <p>Waiting for the next market to open...</p>
+            </div>
+        </div>
+
+        <!-- History Section -->
+        <div class="history-section">
+            <h3>Market History</h3>
+            <div class="history-grid" id="history-grid">
+                <!-- Dynamically populated -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const socket = io();
+        let currentMarket = null;
+        let selectedDirection = null;
+
+        // Persistent User ID
+        let username = localStorage.getItem('btc_rl_username');
+        if (!username) {
+            username = 'user_' + Math.random().toString(36).substring(2, 8);
+            localStorage.setItem('btc_rl_username', username);
+        }
+        
+        // Update User Balance
+        function updateBalance() {
+            fetch(`/api/balance/${username}`)
+                .then(res => res.json())
+                .then(data => {
+                    document.getElementById('user-balance').innerText = `$${data.balance.toFixed(2)}`;
+                });
+        }
+
+        // Update History
+        function updateHistory() {
+            fetch('/api/history')
+                .then(res => res.json())
+                .then(history => {
+                    const grid = document.getElementById('history-grid');
+                    grid.innerHTML = '';
+                    
+                    if (history.length === 0) {
+                        grid.innerHTML = '<div style="text-align: center; color: #444; padding: 20px;">No historical markets yet.</div>';
+                        return;
+                    }
+                    
+                    history.slice().reverse().forEach(m => {
+                        const item = document.createElement('div');
+                        item.className = 'history-item';
+                        
+                        const idDiv = document.createElement('div');
+                        idDiv.innerText = m.id;
+                        idDiv.style.fontWeight = 'bold';
+                        
+                        const priceDiv = document.createElement('div');
+                        priceDiv.innerText = `$${m.entry_price.toFixed(2)} → $${m.close_price.toFixed(2)}`;
+                        priceDiv.style.color = '#888';
+                        
+                        const resBadge = document.createElement('span');
+                        resBadge.className = `result-badge ${m.result.toLowerCase()}`;
+                        resBadge.innerText = m.result;
+                        
+                        const aiPredict = document.createElement('div');
+                        aiPredict.innerText = `AI: ${m.ai_prediction}`;
+                        
+                        const aiCorrect = document.createElement('span');
+                        if (m.ai_correct) {
+                            aiCorrect.className = 'ai-badge correct';
+                            aiCorrect.innerText = '✓';
+                        } else {
+                            aiCorrect.className = 'ai-badge wrong';
+                            aiCorrect.innerText = '✗';
+                        }
+                        
+                        item.appendChild(idDiv);
+                        item.appendChild(priceDiv);
+                        item.appendChild(resBadge);
+                        item.appendChild(aiPredict);
+                        item.appendChild(aiCorrect);
+                        grid.appendChild(item);
+                    });
+                });
+        }
+
+        // Toggle selected probability card
+        document.getElementById('prob-card-up').addEventListener('click', () => {
+            selectedDirection = 'UP';
+            document.getElementById('prob-card-up').classList.add('selected');
+            document.getElementById('prob-card-down').classList.remove('selected');
+        });
+
+        document.getElementById('prob-card-down').addEventListener('click', () => {
+            selectedDirection = 'DOWN';
+            document.getElementById('prob-card-down').classList.add('selected');
+            document.getElementById('prob-card-up').classList.remove('selected');
+        });
+
+        // Bet Submission
+        function placeBet(direction) {
+            const amountInput = document.getElementById('bet-amount');
+            const amount = parseFloat(amountInput.value);
+            if (isNaN(amount) || amount <= 0) {
+                alert('Please enter a valid bet amount.');
+                return;
+            }
+
+            fetch('/api/bet', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    user: username,
+                    direction: direction,
+                    amount: amount
+                })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    updateBalance();
+                    selectedDirection = null;
+                    document.getElementById('prob-card-up').classList.remove('selected');
+                    document.getElementById('prob-card-down').classList.remove('selected');
+                } else {
+                    alert(`Error: ${data.error}`);
+                }
+            })
+            .catch(err => {
+                console.error('Betting error:', err);
+                alert('Failed to place bet.');
+            });
+        }
+
+        document.getElementById('bet-btn-up').addEventListener('click', () => placeBet('UP'));
+        document.getElementById('bet-btn-down').addEventListener('click', () => placeBet('DOWN'));
+
+        // Handle updates
+        function renderMarket(state) {
+            const marketCard = document.getElementById('market-card');
+            const noMarketCard = document.getElementById('no-market-card');
+            
+            if (!state || !state.active) {
+                marketCard.style.display = 'none';
+                noMarketCard.style.display = 'block';
+                currentMarket = null;
+                return;
+            }
+
+            currentMarket = state;
+            marketCard.style.display = 'block';
+            noMarketCard.style.display = 'none';
+
+            document.getElementById('market-id').innerText = state.market_id;
+            document.getElementById('entry-price').innerText = state.entry_price.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+            
+            updateTimerDisplay(state.time_remaining);
+
+            const dirBadge = document.getElementById('ai-direction-badge');
+            dirBadge.innerText = state.ai_prediction;
+            dirBadge.className = `direction ${state.ai_prediction.toLowerCase()}`;
+            
+            const confidencePct = (state.ai_confidence * 100).toFixed(1) + '%';
+            document.getElementById('ai-confidence').innerText = confidencePct;
+            
+            const confFill = document.getElementById('ai-confidence-fill');
+            confFill.className = `confidence-fill ${state.ai_prediction.toLowerCase()}`;
+            confFill.style.width = `${state.ai_confidence * 100}%`;
+
+            document.getElementById('prob-up').innerText = (state.prob_up * 100).toFixed(0) + '%';
+            document.getElementById('prob-down').innerText = (state.prob_down * 100).toFixed(0) + '%';
+            
+            document.getElementById('pool-up').innerText = state.pool_up.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+            document.getElementById('pool-down').innerText = state.pool_down.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        }
+
+        function updateTimerDisplay(seconds) {
+            const timerEl = document.getElementById('market-timer');
+            if (seconds === undefined) return;
+            
+            const mins = Math.floor(seconds / 60);
+            const secs = Math.floor(seconds % 60);
+            timerEl.innerText = `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+
+            if (seconds < 30) {
+                timerEl.classList.add('urgent');
+                document.getElementById('bet-btn-up').disabled = true;
+                document.getElementById('bet-btn-down').disabled = true;
+            } else {
+                timerEl.classList.remove('urgent');
+                document.getElementById('bet-btn-up').disabled = false;
+                document.getElementById('bet-btn-down').disabled = false;
+            }
+        }
+
+        function renderStats(stats) {
+            if (!stats) return;
+            document.getElementById('ai-accuracy').innerText = (stats.accuracy * 100).toFixed(1) + '%';
+            document.getElementById('ai-correct').innerText = stats.correct;
+            document.getElementById('ai-total').innerText = stats.total;
+            document.getElementById('ai-recent').innerText = (stats.recent_10 * 100).toFixed(1) + '%';
+        }
+
+        // Socket Events
+        socket.on('market_update', (state) => {
+            renderMarket(state);
+        });
+
+        socket.on('stats_update', (stats) => {
+            renderStats(stats);
+        });
+
+        socket.on('new_market', (state) => {
+            document.getElementById('resolution-overlay').style.display = 'none';
+            renderMarket(state);
+            updateHistory();
+        });
+
+        socket.on('market_resolved', (data) => {
+            const overlay = document.getElementById('resolution-overlay');
+            const icon = document.getElementById('resolution-icon');
+            const title = document.getElementById('resolution-title');
+            const details = document.getElementById('resolution-details');
+
+            overlay.style.display = 'block';
+            overlay.className = `resolved-overlay ${data.ai_correct ? 'correct' : 'wrong'}`;
+            
+            icon.innerText = data.ai_correct ? '🎉' : '❌';
+            title.innerText = data.ai_correct ? 'AI Prediction Correct!' : 'AI Prediction Wrong!';
+            details.innerText = `Market resolved ${data.result}. Entry: $${data.entry_price.toFixed(2)} → Close: $${data.close_price.toFixed(2)}. AI Predicted ${data.ai_prediction}.`;
+
+            renderStats(data.stats);
+            updateHistory();
+            updateBalance();
+            
+            setTimeout(() => {
+                overlay.style.display = 'none';
+            }, 8000);
+        });
+
+        // Fetch current price from exchange feed
+        function fetchCurrentPrice() {
+            if (currentMarket && currentMarket.active) {
+                fetch('https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT')
+                    .then(res => res.json())
+                    .then(data => {
+                        const price = parseFloat(data.price);
+                        document.getElementById('current-price').innerText = `$${price.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+                    })
+                    .catch(err => console.error(err));
+            } else {
+                document.getElementById('current-price').innerText = '—';
+            }
+        }
+
+        // Startup
+        updateBalance();
+        updateHistory();
+        setInterval(fetchCurrentPrice, 2000);
+    </script>
+</body>
+</html>
